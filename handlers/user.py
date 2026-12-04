@@ -4,7 +4,7 @@ from aiogram import Router, F, Bot
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import db
@@ -175,8 +175,15 @@ async def kind_list(kind: str):
                        "ORDER BY id DESC LIMIT 30", kind)
     b = InlineKeyboardBuilder()
     for n in items:
-        b.row(ib(f"{n['title']} - {money(n['price'])}", KIND_EMO[kind],
-                 callback_data=f"ni:{n['id']}"))
+        label = f"{n['title']} - {money(n['price'])}"
+        if n["emoji_id"]:
+            b.row(InlineKeyboardButton(text=label, icon_custom_emoji_id=n["emoji_id"],
+                                       callback_data=f"ni:{n['id']}"))
+        elif n["emoji_char"]:
+            b.row(InlineKeyboardButton(text=f"{n['emoji_char']} {label}",
+                                       callback_data=f"ni:{n['id']}"))
+        else:
+            b.row(ib(label, KIND_EMO[kind], callback_data=f"ni:{n['id']}"))
     if kind != "tggift":
         b.row(ib("Orqaga", "back", callback_data="nk:home"))
     text = f"{e(KIND_EMO[kind])} <b>{KIND_NAME[kind]}</b>\n\n" + (
@@ -202,11 +209,17 @@ async def nft_card(c: CallbackQuery):
     n = await db.q1("SELECT * FROM nfts WHERE id=$1 AND active AND NOT sold", int(c.data[3:]))
     if not n:
         return await c.answer("Bu NFT endi mavjud emas", show_alert=True)
-    cap = f"{e(KIND_EMO[n['kind']])} <b>{esc(n['title'])}</b>\n"
+    if n["emoji_id"]:
+        icon = f'<tg-emoji emoji-id="{n["emoji_id"]}">{esc(n["emoji_char"] or "🎁")}</tg-emoji>'
+    elif n["emoji_char"]:
+        icon = esc(n["emoji_char"])
+    else:
+        icon = e(KIND_EMO[n["kind"]])
+    cap = f"{icon} <b>{esc(n['title'])}</b>\n"
     if n["description"]:
-        cap += f"\n{esc(n['description'])}\n"
+        cap += f"\n{n['description']}\n"
     if n["extra"]:
-        cap += f"\n{e('link')} {esc(n['extra'])}\n"
+        cap += f"\n{e('link')} {n['extra']}\n"
     cap += f"\n{e('money')} Narxi: <b>{money(n['price'])}</b>"
     b = InlineKeyboardBuilder()
     b.row(ib("Sotib olish", "money", callback_data=f"nb:{n['id']}"))

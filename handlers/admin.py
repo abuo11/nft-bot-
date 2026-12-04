@@ -31,6 +31,7 @@ class A(StatesGroup):
     plan_price = State()
     plan_edit = State()
     nft_title = State()
+    nft_emoji = State()
     nft_desc = State()
     nft_photo = State()
     nft_price = State()
@@ -221,8 +222,8 @@ async def nft_view(c: CallbackQuery):
     b.row(ib("Sotilgan/sotilmagan", "done", callback_data=f"ans:{nid}"),
           ib("Butunlay o'chirish", "no", callback_data=f"and:{nid}"))
     back_row(b, "a:nfts")
-    text = (f"{e('nft')} <b>{esc(n['title'])}</b> ({n['kind']})\n{esc(n['description'])}\n"
-            f"{esc(n['extra'])}\n{money(n['price'])}\n"
+    text = (f"{e('nft')} <b>{esc(n['title'])}</b> ({n['kind']})\n{n['description'] or ''}\n"
+            f"{n['extra'] or ''}\n{money(n['price'])}\n"
             f"Faol: {n['active']} | Sotilgan: {n['sold']}")
     await show(c, text, b.as_markup())
     await c.answer()
@@ -383,16 +384,42 @@ async def s_plan_edit(m: Message, state: FSMContext):
     await m.answer(f"{e('ok')} Narx yangilandi. /admin")
 
 
+async def add_nft(d: dict, extra: str):
+    await db.x(
+        "INSERT INTO nfts(kind,title,description,photo,price,extra,emoji_id,emoji_char) "
+        "VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+        d["kind"], d["title"], d.get("desc", ""), d.get("photo"), d["price"], extra,
+        d.get("emoji_id"), d.get("emoji_char"))
+
+
 @router.message(A.nft_title)
 async def s_nft_title(m: Message, state: FSMContext):
     await state.update_data(title=(m.text or "").strip())
+    d = await state.get_data()
+    if d["kind"] == "tggift":
+        await state.set_state(A.nft_emoji)
+        return await m.answer("Gift emojisini yuboring (premium emoji bo'lsa premium ko'rinadi):")
     await state.set_state(A.nft_desc)
-    await m.answer("Tavsif yozing (yoki <code>-</code>):")
+    await m.answer("Tavsif yozing (yoki <code>-</code>). Premium emoji ishlatsangiz bo'ladi:")
+
+
+@router.message(A.nft_emoji)
+async def s_nft_emoji(m: Message, state: FSMContext):
+    ent = next((en for en in (m.entities or []) if en.type == "custom_emoji"), None)
+    if ent:
+        eid, ch = ent.custom_emoji_id, ent.extract_from(m.text)
+    else:
+        eid, ch = None, (m.text or "").strip()[:8]
+    if not ch:
+        return await m.answer("Emoji yuboring")
+    await state.update_data(emoji_id=eid, emoji_char=ch, desc="", photo=None)
+    await state.set_state(A.nft_price)
+    await m.answer("Narxini yozing (so'mda):")
 
 
 @router.message(A.nft_desc)
 async def s_nft_desc(m: Message, state: FSMContext):
-    t = (m.text or "").strip()
+    t = (m.html_text or "").strip()
     await state.update_data(desc="" if t == "-" else t)
     await state.set_state(A.nft_photo)
     await m.answer("Rasm yuboring (yoki <code>-</code>):")
@@ -417,15 +444,18 @@ async def s_nft_price(m: Message, state: FSMContext):
         return await m.answer("Raqam yozing")
     await state.update_data(price=n)
     d = await state.get_data()
+    if d["kind"] == "tggift":
+        await add_nft(d, "")
+        await state.clear()
+        return await m.answer(f"{e('ok')} Gift qo'shildi. /admin")
     await state.set_state(A.nft_extra)
     await m.answer(f"{EXTRA_HINT[d['kind']]} yuboring (yoki <code>-</code>):")
 
 
 @router.message(A.nft_extra)
 async def s_nft_extra(m: Message, state: FSMContext):
-    d, t = await state.get_data(), (m.text or "").strip()
-    await db.x("INSERT INTO nfts(kind,title,description,photo,price,extra) VALUES($1,$2,$3,$4,$5,$6)",
-               d["kind"], d["title"], d["desc"], d.get("photo"), d["price"], "" if t == "-" else t)
+    d, t = await state.get_data(), (m.html_text or "").strip()
+    await add_nft(d, "" if t == "-" else t)
     await state.clear()
     await m.answer(f"{e('ok')} NFT qo'shildi. /admin")
 
