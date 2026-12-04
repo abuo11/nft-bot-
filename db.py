@@ -31,7 +31,12 @@ DEFAULT_SETTINGS = {
 
 async def init(url: str):
     global pool
-    pool = await asyncpg.create_pool(url, min_size=1, max_size=5)
+    # Alohida schema: boshqa botlar bilan umumiy bazada ham jadvallar to'qnashmaydi
+    conn = await asyncpg.connect(url)
+    await conn.execute("CREATE SCHEMA IF NOT EXISTS premium_nft")
+    await conn.close()
+    pool = await asyncpg.create_pool(
+        url, min_size=1, max_size=5, server_settings={"search_path": "premium_nft"})
     async with pool.acquire() as c:
         await c.execute(SCHEMA)
         for k, v in DEFAULT_SETTINGS.items():
