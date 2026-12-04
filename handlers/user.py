@@ -15,8 +15,10 @@ from services import (money, esc, show, status_label, missing_channels, sub_mark
 
 router = Router()
 
-KIND_NAME = {"gift": "Telegram NFT sovg'alari", "username": "NFT username", "ton": "TON NFT"}
-KIND_EMO = {"gift": "gift", "username": "tag", "ton": "wallet"}
+KIND_NAME = {"gift": "Telegram NFT sovg'alari", "username": "NFT username", "ton": "TON NFT",
+             "tggift": "Gift"}
+KIND_EMO = {"gift": "gift", "username": "tag", "ton": "wallet", "tggift": "gift"}
+NFT_KINDS = ("gift", "username", "ton")
 
 
 class Buy(StatesGroup):
@@ -158,8 +160,8 @@ async def nft_menu(m: Message, state: FSMContext):
 
 def nft_kinds():
     b = InlineKeyboardBuilder()
-    for k, name in KIND_NAME.items():
-        b.row(ib(name, KIND_EMO[k], callback_data=f"nk:{k}"))
+    for k in NFT_KINDS:
+        b.row(ib(KIND_NAME[k], KIND_EMO[k], callback_data=f"nk:{k}"))
     return b.as_markup()
 
 
@@ -168,19 +170,31 @@ async def nft_home(c: CallbackQuery):
     await reply(c, f"{e('nft')} <b>NFT bo'limi</b>\n\nTurini tanlang:", nft_kinds())
 
 
-@router.callback_query(F.data.startswith("nk:"))
-async def nft_list(c: CallbackQuery):
-    kind = c.data[3:]
+async def kind_list(kind: str):
     items = await db.q("SELECT * FROM nfts WHERE kind=$1 AND active AND NOT sold "
                        "ORDER BY id DESC LIMIT 30", kind)
     b = InlineKeyboardBuilder()
     for n in items:
         b.row(ib(f"{n['title']} - {money(n['price'])}", KIND_EMO[kind],
                  callback_data=f"ni:{n['id']}"))
-    b.row(ib("Orqaga", "back", callback_data="nk:home"))
+    if kind != "tggift":
+        b.row(ib("Orqaga", "back", callback_data="nk:home"))
     text = f"{e(KIND_EMO[kind])} <b>{KIND_NAME[kind]}</b>\n\n" + (
         "Birini tanlang:" if items else "Hozircha mavjud emas.")
-    await reply(c, text, b.as_markup())
+    return text, b.as_markup()
+
+
+@router.message(btn("Gift"))
+async def gift_menu(m: Message, state: FSMContext):
+    await state.clear()
+    text, kb = await kind_list("tggift")
+    await m.answer(text, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("nk:"))
+async def nft_list(c: CallbackQuery):
+    text, kb = await kind_list(c.data[3:])
+    await reply(c, text, kb)
 
 
 @router.callback_query(F.data.startswith("ni:"))
@@ -216,7 +230,7 @@ async def nft_buy(c: CallbackQuery, state: FSMContext):
     d = {"kind": "nft", "nft_kind": n["kind"], "item_id": n["id"], "amount": n["price"],
          "title": f"{KIND_NAME[n['kind']]}: {n['title']}"}
     await state.set_data(d)
-    if n["kind"] == "gift":
+    if n["kind"] in ("gift", "tggift"):
         await ask_who(c, d)
     elif n["kind"] == "username":
         await state.update_data(target=self_target(c.from_user), flow="user")

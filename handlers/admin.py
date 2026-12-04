@@ -18,8 +18,9 @@ router = Router()
 router.message.filter(F.from_user.id.in_(ADMIN_IDS))
 router.callback_query.filter(F.from_user.id.in_(ADMIN_IDS))
 
-KINDS = {"gift": "Telegram NFT sovg'a", "username": "NFT username", "ton": "TON NFT"}
-EXTRA_HINT = {"gift": "Sovg'a havolasi (t.me/nft/...)", "username": "Username (masalan @abu)",
+KINDS = {"gift": "Telegram NFT sovg'a", "username": "NFT username", "ton": "TON NFT",
+         "tggift": "Gift (oddiy sovg'a, cheksiz)"}
+EXTRA_HINT = {"tggift": "Qo'shimcha ma'lumot", "gift": "Sovg'a havolasi (t.me/nft/...)", "username": "Username (masalan @abu)",
               "ton": "NFT manzili yoki havolasi"}
 SETTINGS = {"card_number": "Karta raqami", "card_owner": "Karta egasi",
             "click_info": "Click ma'lumoti", "support": "Aloqa (support)"}
@@ -114,7 +115,7 @@ async def order_action(c: CallbackQuery, bot: Bot):
         return await c.answer("Bu buyurtma allaqachon ishlangan", show_alert=True)
     await db.x("UPDATE orders SET status=$1 WHERE id=$2", new, oid)
     if new == "done" and o["kind"] == "nft":
-        await db.x("UPDATE nfts SET sold=TRUE WHERE id=$1", o["item_id"])
+        await db.x("UPDATE nfts SET sold=TRUE WHERE id=$1 AND kind<>'tggift'", o["item_id"])
     o = await db.q1("SELECT * FROM orders WHERE id=$1", oid)
     u = await db.q1("SELECT * FROM users WHERE id=$1", o["user_id"])
     try:

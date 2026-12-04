@@ -23,5 +23,6 @@ def kb(text: str, key: str) -> KB:
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[[kb("Premium", "premium"), kb("NFT", "nft")],
-                  [kb("Buyurtmalarim", "box"), kb("Aloqa", "phone")]],
+                  [kb("Gift", "gift"), kb("Buyurtmalarim", "box")],
+                  [kb("Aloqa", "phone")]],
         resize_keyboard=True)
